@@ -12,10 +12,13 @@ jobs:
     runs-on: ubuntu-26.04-arm
     timeout-minutes: 25
     steps:
-      - uses: actions/checkout@v4
-        with:
-          ref: ${{ github.ref }}
-          persist-credentials: false
+      - name: Extract pinned image configuration from the SHA-256 repository
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh api "repos/$GITHUB_REPOSITORY/tarball/$GITHUB_SHA" |
+            tar -xz --strip-components=1 --wildcards '*/mkosi.conf' '*/mkosi.postinst'
+          test -x mkosi.postinst
 
       - name: Fetch mkosi
         uses: actions/checkout@v4
