@@ -1,0 +1,67 @@
+name: Build Arch Linux ARM rootfs
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  rootfs:
+    runs-on: ubuntu-26.04-arm
+    timeout-minutes: 25
+    steps:
+      - name: Fetch mkosi
+        uses: actions/checkout@v4
+        with:
+          repository: systemd/mkosi
+          ref: d081c40f66091bdc0a59039b551f06a14838d577
+          path: tools
+          persist-credentials: false
+
+      - name: Install build tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y pacman-package-manager gnupg zstd libarchive-tools systemd-container
+
+      - name: Supply ALARM signing keys to mkosi
+        run: |
+          keys=sandbox/usr/share/pacman/keyrings
+          mkdir -p "$keys"
+          cd "$keys"
+          url=https://raw.githubusercontent.com/archlinuxarm/PKGBUILDs/6a9f0f690230808b55dd9e6a086bebe1c341a12b/core/archlinuxarm-keyring
+          for f in archlinuxarm{.gpg,-trusted,-revoked}; do
+            curl -fsSL --retry 3 "$url/$f" -o "$f"
+          done
+          sha256sum -c <<'EOF'
+          6ce771e853f04a38a5b533cb33e61f877b9b06b58b6db051eb8a15d737a2332f  archlinuxarm.gpg
+          f2a7250f2a2b77542f82f4219b2bae7895f27b3dcfdf350b497e2be306af776d  archlinuxarm-trusted
+          e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855  archlinuxarm-revoked
+          EOF
+
+      - name: Build minimal rootfs
+        run: |
+          sudo env PYTHONPATH="$PWD/tools" python3 -m mkosi \
+            --distribution=arch --architecture=arm64 --tools-tree=/ \
+            --sandbox-tree=sandbox --repository-key-fetch=no --repository-key-check=yes \
+            --format=tar --compress-output=zstd --output=alarm-rootfs --bootable=no \
+            --package=base --package=archlinuxarm-keyring build
+
+      - name: Check architecture and installed packages
+        run: |
+          mkdir check
+          sudo bsdtar -xpf alarm-rootfs.tar.zst -C check
+          test "$(sudo chroot check uname -m)" = aarch64
+          sudo chroot check pacman -Q base archlinuxarm-keyring
+          sudo chroot check pacman -Q > packages.txt
+          sha256sum alarm-rootfs.tar.zst > SHA256SUMS
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: alarm-rootfs-aarch64
+          compression-level: 0
+          path: |
+            alarm-rootfs.tar.zst
+            packages.txt
+            SHA256SUMS
