@@ -12,6 +12,10 @@ jobs:
     runs-on: ubuntu-26.04-arm
     timeout-minutes: 25
     steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
       - name: Fetch mkosi
         uses: actions/checkout@v4
         with:
@@ -40,20 +44,21 @@ jobs:
           e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855  archlinuxarm-revoked
           EOF
 
-      - name: Build minimal rootfs
+      - name: Build rootfs from mkosi.conf
         run: |
           sudo env PYTHONPATH="$PWD/tools" python3 -m mkosi \
-            --distribution=arch --architecture=arm64 --tools-tree=/ \
-            --sandbox-tree=sandbox --repository-key-fetch=no --repository-key-check=yes \
-            --format=tar --compress-output=zstd --output=alarm-rootfs --bootable=no \
-            --package=base --package=archlinuxarm-keyring build
+            --tools-tree=/ --sandbox-tree=sandbox \
+            --repository-key-fetch=no --repository-key-check=yes build
 
-      - name: Check architecture and installed packages
+      - name: Verify rootfs packages and services
         run: |
           mkdir check
           sudo bsdtar -xpf alarm-rootfs.tar.zst -C check
           test "$(sudo chroot check uname -m)" = aarch64
-          sudo chroot check pacman -Q base archlinuxarm-keyring
+          sudo chroot check pacman -Q base archlinuxarm-keyring networkmanager openssh wpa_supplicant
+          for unit in NetworkManager.service sshd.service; do
+            test "$(sudo systemctl --root="$PWD/check" is-enabled "$unit")" = enabled
+          done
           sudo chroot check pacman -Q > packages.txt
           sha256sum alarm-rootfs.tar.zst > SHA256SUMS
 
