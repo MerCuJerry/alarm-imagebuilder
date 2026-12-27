@@ -1,4 +1,10 @@
 #!/bin/sh
 set -eu
 
-systemctl --root="$BUILDROOT" enable NetworkManager.service sshd.service
+# mkosi applies systemd presets after this script runs.
+dir="$BUILDROOT/etc/systemd/system-preset"
+mkdir -p "$dir"
+cat > "$dir/00-alarm.preset" <<'EOF'
+enable NetworkManager.service
+enable sshd.service
+EOF

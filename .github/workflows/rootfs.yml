@@ -12,26 +12,17 @@ jobs:
     runs-on: ubuntu-26.04-arm
     timeout-minutes: 25
     steps:
-      - name: Extract pinned image configuration from the SHA-256 repository
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          gh api "repos/$GITHUB_REPOSITORY/tarball/$GITHUB_SHA" |
-            tar -xz --strip-components=1 --wildcards '*/mkosi.conf' '*/mkosi.postinst'
-          test -x mkosi.postinst
-
-      - name: Fetch mkosi
-        uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
-          repository: systemd/mkosi
-          ref: d081c40f66091bdc0a59039b551f06a14838d577
-          path: tools
           persist-credentials: false
+
+      - name: Set up mkosi
+        uses: systemd/mkosi@d081c40f66091bdc0a59039b551f06a14838d577
 
       - name: Install build tools
         run: |
           sudo apt-get update
-          sudo apt-get install -y pacman-package-manager gnupg zstd libarchive-tools systemd-container
+          sudo apt-get install -y gnupg zstd libarchive-tools systemd-container
 
       - name: Supply ALARM signing keys to mkosi
         run: |
@@ -50,7 +41,7 @@ jobs:
 
       - name: Build rootfs from mkosi.conf
         run: |
-          sudo env PYTHONPATH="$PWD/tools" python3 -m mkosi \
+          sudo mkosi \
             --tools-tree=/ --sandbox-tree=sandbox \
             --repository-key-fetch=no --repository-key-check=yes build
 
