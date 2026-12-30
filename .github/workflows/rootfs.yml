@@ -65,7 +65,7 @@ jobs:
           sudo chroot check pacman -Q > packages.txt
           sha256sum alarm-rootfs.tar.zst > SHA256SUMS
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: alarm-rootfs-aarch64
           compression-level: 0
