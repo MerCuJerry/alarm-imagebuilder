@@ -54,6 +54,12 @@ useradd -m -u 1001 -G wheel,video,render,input,audio -s /bin/bash y900 &&
 cd ~/linux-firmware-y900 && VENDOR_DIR=/mnt/vendor makepkg -sir --noconfirm
 ```
 
+打包结束后退出个人用户 shell，以 root 依次卸载蓝牙、modem 和 vendor。
+
+```sh
+/root/y900-mount-vendor umount
+```
+
 固件脚本默认联网获取清单。NetworkManager 已预启用。有可用的 Wi-Fi 接口时执行以下命令，否则先接入有线网络。
 
 ```sh

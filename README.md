@@ -61,6 +61,12 @@ Build the firmware package in the user shell.
 cd ~/linux-firmware-y900 && VENDOR_DIR=/mnt/vendor makepkg
 ```
 
+After packaging, exit the user shell and unmount Bluetooth, modem and vendor as root.
+
+```sh
+/root/y900-mount-vendor umount
+```
+
 ## Building the rootfs locally
 
 CI checks out the firmware packaging sources separately. For local builds, fetch the same revision from the project root first.

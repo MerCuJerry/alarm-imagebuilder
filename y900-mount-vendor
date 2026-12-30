@@ -6,13 +6,33 @@ die() {
     exit 1
 }
 
+unmount_vendor() {
+    for dir in "$1/bt_firmware" "$1/firmware_mnt" "$1"; do
+        if mountpoint -q --nofollow -- "$dir"; then
+            umount -- "$dir" || return 1
+        fi
+    done
+}
+
 case ${1:-} in
+    umount)
+        [ "$#" -le 2 ] || die "Usage: y900-mount-vendor umount [mountpoint]"
+        target=${2:-/mnt/vendor}
+        mountpoint -q -- "$target" || die "Not mounted: $target"
+        unmount_vendor "$target"
+        exit 0
+        ;;
     a) slot=0 ;;
     b) slot=1 ;;
     *) die "Usage: y900-mount-vendor a|b [raw-super] [mountpoint]" ;;
 esac
 [ "$#" -le 3 ] || die "Too many arguments"
 partition=vendor_$1
+modem=/dev/disk/by-partlabel/modem_$1
+bluetooth=/dev/disk/by-partlabel/bluetooth_$1
+for device in "$modem" "$bluetooth"; do
+    [ -b "$device" ] || die "Missing firmware partition: $device"
+done
 super=${2:-/dev/disk/by-partlabel/super}
 target=${3:-/mnt/vendor}
 
@@ -26,22 +46,41 @@ entries=$(ls -A -- "$target")
 
 work=$(mktemp -d "${TMPDIR:-/var/tmp}/y900-vendor.XXXXXXXX")
 image=$work/$partition.img
+rollback=no
 cleanup() {
+    if [ "$rollback" = yes ]; then
+        unmount_vendor "$target" || echo "Incomplete rollback at $target" >&2
+    fi
     rm -f -- "$image"
     rmdir -- "$work"
 }
 trap cleanup EXIT
 trap 'exit 1' HUP INT TERM
 
-lpunpack --slot="$slot" -p "$partition" "$super" "$work"
-fstype=$(blkid -p -s TYPE -o value "$image") || die "Cannot identify $partition filesystem"
-options=loop,ro,nodev,nosuid,noexec
-case $fstype in
-    erofs) ;;
-    ext4) options=$options,noload ;;
-    *) die "Unsupported vendor filesystem: $fstype" ;;
-esac
+mount_readonly() (
+    source_path=$1
+    destination=$2
+    [ -d "$destination" ] && [ ! -L "$destination" ] ||
+        die "Invalid mount directory: $destination"
+    fstype=$(blkid -p -s TYPE -o value "$source_path") ||
+        die "Cannot identify filesystem: $source_path"
+    options=ro,nodev,nosuid,noexec
+    if [ -f "$source_path" ]; then
+        options=$options,loop
+    fi
+    case $fstype in
+        erofs|vfat) ;;
+        ext4) options=$options,noload ;;
+        *) die "Unsupported filesystem on $source_path: $fstype" ;;
+    esac
+    mount -t "$fstype" -o "$options" -- "$source_path" "$destination"
+)
 
-mount -t "$fstype" -o "$options" -- "$image" "$target"
-trap - EXIT
-printf 'Image: %s\nMounted read-only at %s\n' "$image" "$target"
+lpunpack --slot="$slot" -p "$partition" "$super" "$work"
+rollback=yes
+mount_readonly "$image" "$target"
+mount_readonly "$modem" "$target/firmware_mnt"
+mount_readonly "$bluetooth" "$target/bt_firmware"
+# The loop device keeps the unlinked image alive until unmount.
+rollback=no
+printf 'Mounted read-only at %s\n' "$target"
