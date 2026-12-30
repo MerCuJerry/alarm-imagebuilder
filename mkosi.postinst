@@ -34,6 +34,10 @@ install -Dm440 /dev/stdin "$BUILDROOT/etc/sudoers.d/10-wheel" <<'EOF'
 %wheel ALL=(ALL:ALL) ALL
 EOF
 
+# Enable en_US.UTF-8 locale
+sed -i 's/^#en_US.UTF-8 UTF-8/en_US.UTF-8 UTF-8/' \
+    "$BUILDROOT/etc/locale.gen"
+
 # mkosi applies systemd presets after this script runs.
 dir="$BUILDROOT/etc/systemd/system-preset"
 mkdir -p "$dir"
