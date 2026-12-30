@@ -2,6 +2,17 @@
 
 I haven't added `linux-y900` to `tb522fu` yet, so for now I'm including my local copy of the package in the root of this repo.
 
+## Downloading the image
+
+Download `alarm-image-aarch64` from Actions, unpack the artifact and run these commands in the extracted directory. Use the tarball in `alarm-rootfs-aarch64` if you prefer to create the filesystem yourself.
+
+```sh
+sha256sum -c SHA256SUMS
+zstd -d arch.img.zst
+```
+
+`arch.img` is a raw ext4 partition image labeled `arch`. Its size depends on the contents, starting at 2 GiB. Writing it to `userdata` overwrites existing data. Back up first and calculate the write length from the actual image size instead of using the upstream 32 GiB sector count.
+
 ## First boot and firmware packaging
 
 Follow the [y900-porting first boot guide](https://github.com/KIDult2226/y900-porting/blob/main/docs/REPRODUCE.md#27-首启串口登录扩满-userdata). Log in as `root` with the temporary password `arch`, change it immediately and check the root filesystem.

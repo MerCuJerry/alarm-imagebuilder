@@ -2,6 +2,17 @@
 
 `linux-y900` 暂时还没放进 `tb522fu`，我先把本地的包随这个仓库一起传上来，就放在仓库根目录。
 
+## 下载镜像
+
+从 Actions 下载 `alarm-image-aarch64`，解开归档后在产物目录执行以下命令。需要自行创建文件系统时，可下载 `alarm-rootfs-aarch64` 中的 tar 包。
+
+```sh
+sha256sum -c SHA256SUMS
+zstd -d arch.img.zst
+```
+
+`arch.img` 是卷标为 `arch` 的裸 ext4 分区镜像，按内容从 2 GiB 起动态分配。写入 `userdata` 会覆盖原数据，请先备份。按镜像实际大小计算写入长度，别照搬上游 32 GiB 的扇区数。
+
 ## 首次启动与固件打包
 
 参考 [y900-porting 首启说明](https://github.com/KIDult2226/y900-porting/blob/main/docs/REPRODUCE.md#27-首启串口登录扩满-userdata)。用 `root` 和临时密码 `arch` 登录，先改密码，检查根分区。

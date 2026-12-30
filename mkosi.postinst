@@ -23,10 +23,17 @@ for file in PKGBUILD firmware.py README.md tests/test_firmware.py; do
     install -Dm644 "$SRCDIR/linux-firmware-y900/$file" "$BUILDROOT/root/linux-firmware-y900/$file"
 done
 
+cat > "$BUILDROOT/etc/y900-arch-root" <<'EOF'
+board=lenovo-tb522fu
+root=arch
+EOF
+echo 'LABEL=arch / ext4 rw,relatime 0 1' > "$BUILDROOT/etc/fstab"
+
 # mkosi applies systemd presets after this script runs.
 dir="$BUILDROOT/etc/systemd/system-preset"
 mkdir -p "$dir"
 cat > "$dir/00-alarm.preset" <<'EOF'
 enable NetworkManager.service
 enable sshd.service
+enable serial-getty@.service ttyGS0
 EOF

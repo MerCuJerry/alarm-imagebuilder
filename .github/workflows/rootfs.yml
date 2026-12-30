@@ -1,7 +1,7 @@
 name: Build Arch Linux ARM rootfs
 on:
   push:
-    branches: [main]
+    branches: [main, y900]
   workflow_dispatch:
 
 permissions:
@@ -30,7 +30,7 @@ jobs:
       - name: Install build tools
         run: |
           sudo apt-get update
-          sudo apt-get install -y gnupg zstd libarchive-tools systemd-container
+          sudo apt-get install -y gnupg zstd libarchive-tools systemd-container e2fsprogs
 
       - name: Supply ALARM signing keys to mkosi
         run: |
@@ -71,7 +71,7 @@ jobs:
           for hook in 05 95; do
             test -s "check/usr/share/libalpm/hooks/$hook-y900-bootimg.hook"
           done
-          for unit in NetworkManager.service sshd.service; do
+          for unit in NetworkManager.service sshd.service serial-getty@ttyGS0.service; do
             test "$(sudo systemctl --root="$PWD/check" is-enabled "$unit")" = enabled
           done
           sudo chroot check pacman -Q > packages.txt
@@ -85,3 +85,31 @@ jobs:
             alarm-rootfs.tar.zst
             packages.txt
             SHA256SUMS
+
+      - name: Build and verify the userdata image
+        shell: bash
+        run: |
+          # Allow for ext4 metadata and first boot, rounded up to 512 MiB.
+          used=$(sudo du -sm check | cut -f1)
+          size=$(( ((used * 5 + 3) / 4 + 512 + 511) / 512 * 512 ))
+          if (( size < 2048 )); then size=2048; fi
+          echo "Rootfs uses $used MiB, creating a $size MiB image"
+          mkdir image
+          truncate -s "${size}M" arch.img
+          sudo mkfs.ext4 -q -b 4096 -L arch -d check arch.img
+          e2fsck -fn arch.img
+          test "$(blkid -p -s LABEL -o value arch.img)" = arch
+          debugfs -R 'cat /etc/y900-arch-root' arch.img > marker
+          grep -Fx 'board=lenovo-tb522fu' marker
+          grep -Fx 'root=arch' marker
+          debugfs -R 'cat /etc/fstab' arch.img | grep -E '^LABEL=arch +/ +ext4 '
+          debugfs -R 'cat /boot/Image' arch.img | cmp - check/boot/Image
+          zstd -T0 arch.img -o image/arch.img.zst
+          cd image
+          sha256sum arch.img.zst > SHA256SUMS
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: alarm-image-aarch64
+          compression-level: 0
+          path: image/
