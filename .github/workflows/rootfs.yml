@@ -53,27 +53,16 @@ jobs:
             --tools-tree=/ \
             --repository-key-fetch=no --repository-key-check=yes build
 
-      - name: Verify rootfs packages and services
+      - name: Extract rootfs
         run: |
           mkdir check
           sudo bsdtar -xpf alarm-rootfs.tar.zst -C check
-          test "$(sudo chroot check uname -m)" = aarch64
-          sudo chroot check pacman -Q base archlinuxarm-keyring networkmanager openssh wpa_supplicant
-          sudo chroot check pacman -Q linux-y900 y900-bootimg
-          sudo chroot check pacman -Qdq | grep -Fx fakeroot
-          for file in PKGBUILD firmware.py README.md tests/test_firmware.py; do
-            sudo cmp "linux-firmware-y900/$file" "check/root/linux-firmware-y900/$file"
-          done
-          sudo chroot check test -x /usr/bin/lpunpack
-          sudo chroot check test -x /root/y900-mount-vendor
-          sudo chroot check sh -n /root/y900-mount-vendor
-          test -s check/boot/Image
-          for hook in 05 95; do
-            test -s "check/usr/share/libalpm/hooks/$hook-y900-bootimg.hook"
-          done
-          for unit in NetworkManager.service sshd.service serial-getty@ttyGS0.service; do
-            test "$(sudo systemctl --root="$PWD/check" is-enabled "$unit")" = enabled
-          done
+
+      - name: Verify rootfs
+        run: .github/scripts/check-rootfs.sh "$PWD/check"
+
+      - name: Generate package list and checksum
+        run: |
           sudo chroot check pacman -Q > packages.txt
           sha256sum alarm-rootfs.tar.zst > SHA256SUMS
 
@@ -86,7 +75,7 @@ jobs:
             packages.txt
             SHA256SUMS
 
-      - name: Build and verify the userdata image
+      - name: Build userdata image
         shell: bash
         run: |
           # Allow for ext4 metadata and first boot, rounded up to 512 MiB.
@@ -97,13 +86,12 @@ jobs:
           mkdir image
           truncate -s "${size}M" arch.img
           sudo mkfs.ext4 -q -b 4096 -L arch -d check arch.img
-          e2fsck -fn arch.img
-          test "$(blkid -p -s LABEL -o value arch.img)" = arch
-          debugfs -R 'cat /etc/y900-arch-root' arch.img > marker
-          grep -Fx 'board=lenovo-tb522fu' marker
-          grep -Fx 'root=arch' marker
-          debugfs -R 'cat /etc/fstab' arch.img | grep -E '^LABEL=arch +/ +ext4 '
-          debugfs -R 'cat /boot/Image' arch.img | cmp - check/boot/Image
+
+      - name: Verify userdata image
+        run: .github/scripts/check-image.sh arch.img check
+
+      - name: Compress and checksum userdata image
+        run: |
           zstd -T0 arch.img -o image/arch.img.zst
           cd image
           sha256sum arch.img.zst > SHA256SUMS

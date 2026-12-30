@@ -18,6 +18,7 @@ pacman -U "$1"
 mkosi-install tb522fu/y900-bootimg
 mkosi-install --asdeps fakeroot
 install -Dm700 "$SRCDIR/y900-mount-vendor" "$BUILDROOT/root/y900-mount-vendor"
+install -Dm644 "$SRCDIR/firmware-manifest.tsv" "$BUILDROOT/root/firmware-manifest.tsv"
 
 for file in PKGBUILD firmware.py README.md tests/test_firmware.py; do
     install -Dm644 "$SRCDIR/linux-firmware-y900/$file" "$BUILDROOT/root/linux-firmware-y900/$file"
@@ -28,6 +29,10 @@ board=lenovo-tb522fu
 root=arch
 EOF
 echo 'LABEL=arch / ext4 rw,relatime 0 1' > "$BUILDROOT/etc/fstab"
+
+install -Dm440 /dev/stdin "$BUILDROOT/etc/sudoers.d/10-wheel" <<'EOF'
+%wheel ALL=(ALL:ALL) ALL
+EOF
 
 # mkosi applies systemd presets after this script runs.
 dir="$BUILDROOT/etc/systemd/system-preset"
