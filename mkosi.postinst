@@ -1,6 +1,23 @@
 #!/bin/sh
 set -eu
 
+set -- "$SRCDIR"/linux-y900-[0-9]*-aarch64.pkg.tar.zst
+if [ "$#" -ne 1 ] || [ ! -f "$1" ]; then
+    echo "Expected exactly one local linux-y900 package" >&2
+    exit 1
+fi
+
+# Both bootimg hooks watch boot/Image. Install them only after the kernel transaction.
+for hook in "$BUILDROOT"/usr/share/libalpm/hooks/*-y900-bootimg.hook; do
+    if [ -e "$hook" ]; then
+        echo "Unexpected bootimg hook before kernel installation: $hook" >&2
+        exit 1
+    fi
+done
+pacman -U "$1"
+mkosi-install tb522fu/y900-bootimg
+install -Dm700 "$SRCDIR/y900-mount-vendor" "$BUILDROOT/root/y900-mount-vendor"
+
 # mkosi applies systemd presets after this script runs.
 dir="$BUILDROOT/etc/systemd/system-preset"
 mkdir -p "$dir"

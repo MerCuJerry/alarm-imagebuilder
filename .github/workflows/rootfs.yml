@@ -42,7 +42,7 @@ jobs:
       - name: Build rootfs from mkosi.conf
         run: |
           sudo mkosi \
-            --tools-tree=/ --sandbox-tree=sandbox \
+            --tools-tree=/ \
             --repository-key-fetch=no --repository-key-check=yes build
 
       - name: Verify rootfs packages and services
@@ -51,6 +51,14 @@ jobs:
           sudo bsdtar -xpf alarm-rootfs.tar.zst -C check
           test "$(sudo chroot check uname -m)" = aarch64
           sudo chroot check pacman -Q base archlinuxarm-keyring networkmanager openssh wpa_supplicant
+          sudo chroot check pacman -Q linux-y900 y900-bootimg
+          sudo chroot check test -x /usr/bin/lpunpack
+          sudo chroot check test -x /root/y900-mount-vendor
+          sudo chroot check sh -n /root/y900-mount-vendor
+          test -s check/boot/Image
+          for hook in 05 95; do
+            test -s "check/usr/share/libalpm/hooks/$hook-y900-bootimg.hook"
+          done
           for unit in NetworkManager.service sshd.service; do
             test "$(sudo systemctl --root="$PWD/check" is-enabled "$unit")" = enabled
           done

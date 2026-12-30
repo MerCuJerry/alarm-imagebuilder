@@ -1,0 +1,47 @@
+#!/bin/sh
+set -eu
+
+die() {
+    echo "$*" >&2
+    exit 1
+}
+
+case ${1:-} in
+    a) slot=0 ;;
+    b) slot=1 ;;
+    *) die "Usage: y900-mount-vendor a|b [raw-super] [mountpoint]" ;;
+esac
+[ "$#" -le 3 ] || die "Too many arguments"
+partition=vendor_$1
+super=${2:-/dev/disk/by-partlabel/super}
+target=${3:-/mnt/vendor}
+
+[ -b "$super" ] || [ -f "$super" ] || die "Missing super device or raw image: $super"
+mkdir -p -- "$target"
+if mountpoint -q -- "$target"; then
+    die "Already mounted: $target"
+fi
+entries=$(ls -A -- "$target")
+[ -z "$entries" ] || die "Mount directory is not empty: $target"
+
+work=$(mktemp -d "${TMPDIR:-/var/tmp}/y900-vendor.XXXXXXXX")
+image=$work/$partition.img
+cleanup() {
+    rm -f -- "$image"
+    rmdir -- "$work"
+}
+trap cleanup EXIT
+trap 'exit 1' HUP INT TERM
+
+lpunpack --slot="$slot" -p "$partition" "$super" "$work"
+fstype=$(blkid -p -s TYPE -o value "$image") || die "Cannot identify $partition filesystem"
+options=loop,ro,nodev,nosuid,noexec
+case $fstype in
+    erofs) ;;
+    ext4) options=$options,noload ;;
+    *) die "Unsupported vendor filesystem: $fstype" ;;
+esac
+
+mount -t "$fstype" -o "$options" -- "$image" "$target"
+trap - EXIT
+printf 'Image: %s\nMounted read-only at %s\n' "$image" "$target"
