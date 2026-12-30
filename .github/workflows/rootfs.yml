@@ -16,6 +16,14 @@ jobs:
         with:
           persist-credentials: false
 
+      - name: Check out Y900 firmware packaging sources
+        uses: actions/checkout@v7
+        with:
+          repository: MerCuJerry/linux-firmware-y900
+          ref: c94dc98f6f934559ba54b777ee05a196c78feee9
+          path: linux-firmware-y900
+          persist-credentials: false
+
       - name: Set up mkosi
         uses: systemd/mkosi@d081c40f66091bdc0a59039b551f06a14838d577
 
@@ -52,6 +60,10 @@ jobs:
           test "$(sudo chroot check uname -m)" = aarch64
           sudo chroot check pacman -Q base archlinuxarm-keyring networkmanager openssh wpa_supplicant
           sudo chroot check pacman -Q linux-y900 y900-bootimg
+          sudo chroot check pacman -Qdq | grep -Fx fakeroot
+          for file in PKGBUILD firmware.py README.md tests/test_firmware.py; do
+            sudo cmp "linux-firmware-y900/$file" "check/root/linux-firmware-y900/$file"
+          done
           sudo chroot check test -x /usr/bin/lpunpack
           sudo chroot check test -x /root/y900-mount-vendor
           sudo chroot check sh -n /root/y900-mount-vendor

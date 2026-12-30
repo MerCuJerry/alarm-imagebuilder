@@ -16,7 +16,12 @@ for hook in "$BUILDROOT"/usr/share/libalpm/hooks/*-y900-bootimg.hook; do
 done
 pacman -U "$1"
 mkosi-install tb522fu/y900-bootimg
+mkosi-install --asdeps fakeroot
 install -Dm700 "$SRCDIR/y900-mount-vendor" "$BUILDROOT/root/y900-mount-vendor"
+
+for file in PKGBUILD firmware.py README.md tests/test_firmware.py; do
+    install -Dm644 "$SRCDIR/linux-firmware-y900/$file" "$BUILDROOT/root/linux-firmware-y900/$file"
+done
 
 # mkosi applies systemd presets after this script runs.
 dir="$BUILDROOT/etc/systemd/system-preset"
